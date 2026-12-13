@@ -1,0 +1,12 @@
+{
+ "moons": {
+  "Mars": 2,
+  "Jupiter": 115,
+  "Saturn": 293,
+  "Uranus": 29,
+  "Neptune": 16
+ },
+ "source": "JPL Solar System Dynamics: Planetary Satellite Discovery Circumstances",
+ "url": "https://ssd.jpl.nasa.gov/sats/discovery.html",
+ "checked": "2026-12-13"
+}
