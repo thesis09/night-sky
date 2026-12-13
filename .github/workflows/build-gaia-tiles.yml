@@ -1,12 +1,13 @@
 name: Build Gaia star tiles
 
-# Monthly (and by hand): uses the newest Gaia release the ESA archive can query (DR4, else DR3).
+# Weekly (and by hand): uses the newest Gaia release the ESA archive can query (DR4, else DR3).
 # If the tiles are already from that release, it finishes in a minute without changing anything.
+# If ESA's archive is down or overloaded, it keeps the current tiles and tries again the next week.
 # A real rebuild takes roughly 15-40 minutes.
 
 on:
   schedule:
-    - cron: "41 4 2 * *"      # 2nd of every month, 04:41 UTC
+    - cron: "41 4 * * 2"      # every Tuesday, 04:41 UTC (a no-op unless ESA has published something new)
   workflow_dispatch:
     inputs:
       glim:
@@ -34,8 +35,8 @@ jobs:
       changed: ${{ steps.push.outputs.changed }}
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Install tools

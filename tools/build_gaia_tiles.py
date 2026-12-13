@@ -1,11 +1,11 @@
 """Build Gaia star tiles for the Night Sky chart.
 
-Runs in the "Build Gaia star tiles" GitHub Action (monthly, and by hand) or locally (pip install astroquery numpy).
+Runs in the "Build Gaia star tiles" GitHub Action (weekly, and by hand) or locally (pip install astroquery numpy).
 Uses the newest Gaia release that the ESA archive can query (DR4, then DR3), downloads every star with
 GMIN <= G < GLIM, and writes compact binary tiles plus data/gaia/index.json.
 
 If the tiles on the site were already built from that release with the same limit, it does nothing,
-so the monthly run only does real work when ESA publishes something new.
+so the weekly run only does real work when ESA publishes something new.
 
 Tile layout, version 2 (little-endian):
   uint32 N, uint32 version (=2),
@@ -32,22 +32,42 @@ def gaia():
     return Gaia
 
 
-def sync_query(q):
-    return gaia().launch_job(q).get_results()
+MISSING = ('does not exist', 'not found', 'unknown table', 'cannot find', 'no such table', 'not exist')
+
+
+class ArchiveUnavailable(Exception):
+    pass
+
+
+def probe(table, tries=6):
+    """Tiny asynchronous query. Returns the reference epoch, None if the table doesn't exist,
+    or raises ArchiveUnavailable if the archive kept failing for other reasons (overload, maintenance)."""
+    q = f"SELECT TOP 1 source_id, ra, dec, ref_epoch, phot_g_mean_mag, bp_rp, parallax, pmra, pmdec FROM {table}"
+    for k in range(tries):
+        try:
+            t = gaia().launch_job_async(q).get_results()
+            cols = {c.lower(): c for c in t.colnames}
+            return float(t[cols['ref_epoch']][0])
+        except Exception as e:
+            msg = str(e).lower()
+            if any(m in msg for m in MISSING):
+                return None
+            wait = 60 * (k + 1)
+            print(f'  archive error for {table} ({str(e)[:160].strip()}); retrying in {wait} s', flush=True)
+            time.sleep(wait)
+    raise ArchiveUnavailable(table)
 
 
 def pick_release():
-    """Newest release whose source table answers a tiny query with every column we need."""
+    """Newest release that exists. A busy archive is never mistaken for a missing release."""
     for name, table in RELEASES:
-        try:
-            t = sync_query(f"SELECT TOP 1 source_id, ra, dec, ref_epoch, phot_g_mean_mag, bp_rp, parallax, pmra, pmdec FROM {table}")
-            cols = {c.lower(): c for c in t.colnames}
-            epoch = float(t[cols['ref_epoch']][0])
-            print(f'Using Gaia {name} ({table}), reference epoch J{epoch}', flush=True)
-            return name, table, epoch
-        except Exception as e:
-            print(f'Gaia {name} not usable yet: {str(e)[:200]}', flush=True)
-    sys.exit('No Gaia release could be queried')
+        epoch = probe(table)
+        if epoch is None:
+            print(f'Gaia {name} is not in the archive yet', flush=True)
+            continue
+        print(f'Using Gaia {name} ({table}), reference epoch J{epoch}', flush=True)
+        return name, table, epoch
+    sys.exit('No Gaia release could be found in the archive')
 
 
 def tiles_for_band(d0, d1):
@@ -86,20 +106,25 @@ def write_band(out, index, d0, d1, sid, ra, de, g, bprp, plx, pmra, pmde):
     return n, added
 
 
-def band_query(table, d0, d1, tries=4):
+def band_query(table, d0, d1, tries=5):
     q = (f"SELECT source_id, ra, dec, phot_g_mean_mag, bp_rp, parallax, pmra, pmdec FROM {table} "
          f"WHERE phot_g_mean_mag >= {GMIN} AND phot_g_mean_mag < {GLIM} AND dec >= {d0} AND dec < {d1}")
     for k in range(tries):
         try:
             return gaia().launch_job_async(q).get_results()
         except Exception as e:
-            print(f'  query failed ({str(e)[:200]}); retrying in {30 * (k + 1)} s', flush=True)
-            time.sleep(30 * (k + 1))
-    sys.exit(f'Gaia query for dec {d0}..{d1} failed repeatedly; the existing tiles were left untouched')
+            print(f'  query failed ({str(e)[:200]}); retrying in {60 * (k + 1)} s', flush=True)
+            time.sleep(60 * (k + 1))
+    raise ArchiveUnavailable(f'{table} band {d0}..{d1}')
 
 
 def main():
-    release, table, epoch = pick_release()
+    try:
+        release, table, epoch = pick_release()
+    except ArchiveUnavailable as e:
+        # ESA outage or overload: not our failure. Keep the current tiles; the next scheduled run tries again.
+        print(f'::warning::The Gaia archive is unavailable right now ({e}); the existing tiles were kept. The next scheduled run will try again.')
+        return
     idx_path = os.path.join(OUT, 'index.json')
     if os.path.exists(idx_path) and not FORCE:
         old = json.load(open(idx_path))
@@ -117,7 +142,11 @@ def main():
     for d0 in range(-90, 90, BAND):
         d1 = d0 + BAND
         print(f'Dec {d0}..{d1}', flush=True)
-        t = band_query(table, d0, d1)
+        try:
+            t = band_query(table, d0, d1)
+        except ArchiveUnavailable as e:
+            print(f'::warning::The Gaia archive stopped answering ({e}); the existing tiles were kept. The next scheduled run will try again.')
+            return
         names = {c.lower(): c for c in t.colnames}
 
         def col(name, dtype=np.float64):

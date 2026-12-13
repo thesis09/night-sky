@@ -76,7 +76,7 @@ catalogue star with a measured distance, in galactic coordinates. Earth texture:
 | Satellites, exoplanets, comets, asteroids | Update sky data | every 6 hours |
 | Planet moon counts (`data/facts.json`, from JPL) | Update sky data | every 6 hours (committed only when a count changes) |
 | Main star catalogue (HYG) and deep-sky catalogue (OpenNGC) | Rebuild star catalogues (`tools/build_catalog.py`) | 1st of each month |
-| Gaia deep stars: newest release the ESA archive serves (DR4, else DR3) | Build Gaia star tiles | 2nd of each month; does nothing if already current |
+| Gaia deep stars: newest release the ESA archive serves (DR4, else DR3) | Build Gaia star tiles | weekly; does nothing if already current, keeps tiles if ESA is down |
 | Lab light curves (newest TESS sector) | Build astrophysics lab data | 3rd of each month |
 | Star positions | computed in the browser from proper motion (`data/stars_pm.bin`, Gaia tiles) | for whatever date you view |
 

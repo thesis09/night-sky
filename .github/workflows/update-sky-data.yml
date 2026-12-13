@@ -24,7 +24,7 @@ jobs:
     outputs:
       changed: ${{ steps.push.outputs.changed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download satellite orbits and exoplanets
         run: |
