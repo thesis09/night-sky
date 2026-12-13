@@ -119,7 +119,10 @@ function planetInfo(p){
   if(p.key==='Saturn'&&b.ringTilt!=null)facts+=`<dt>Ring tilt</dt><dd>${b.ringTilt.toFixed(1)}° ${Math.abs(b.ringTilt)<4?'(rings nearly edge-on)':''}</dd>`;
   if(p.key!=='Sun'&&p.key!=='Moon'){try{const el=A.Elongation(p.body,astroT);facts+=`<dt>Angle from the Sun</dt><dd>${el.elongation.toFixed(1)}° (${el.visibility} sky)</dd>`}catch(e){}}
   try{const rd=vecRaDec(v);facts+=`<dt>Constellation</dt><dd>${A.Constellation(rd.ra,rd.dec).name}</dd>`}catch(e){}
-  for(const f of p.facts)facts+=`<dt>${f[0]}</dt><dd>${f[1]}</dd>`;
+  const live=window.SKYFACTS&&SKYFACTS.moons&&SKYFACTS.moons[p.key];
+  for(const f of p.facts){let v=f[1];
+    if(f[0]==='Moons'&&live!=null)v=`${live} known${p.key==='Mars'?' (Phobos, Deimos)':''} <span class="muted">· JPL, checked ${escapeHtml(SKYFACTS.checked||'')}</span>`;
+    facts+=`<dt>${f[0]}</dt><dd>${v}</dd>`}
   if(p.key==='Moon'){const ph=A.MoonPhase(astroT);const names=[[0,'New Moon'],[22.5,'Waxing crescent'],[67.5,'First quarter'],[112.5,'Waxing gibbous'],[157.5,'Full Moon'],[202.5,'Waning gibbous'],[247.5,'Last quarter'],[292.5,'Waning crescent'],[337.5,'New Moon']];let nm='';for(const n of names)if(ph>=n[0])nm=n[1];
     facts+=`<dt>Phase</dt><dd>${nm}, ${(ph/360*29.5306).toFixed(1)} days since new Moon</dd>`;
     try{let q=A.SearchMoonQuarter(astroT);const qn=['New Moon','First quarter','Full Moon','Last quarter'];for(let k=0;k<4;k++){facts+=`<dt>Next ${qn[q.quarter].toLowerCase()}</dt><dd>${fmtT(+q.time.date,true)}</dd>`;q=A.NextMoonQuarter(q)}}catch(e){}}

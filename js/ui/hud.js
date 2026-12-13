@@ -15,7 +15,7 @@ function hudLayout(){
   HUD={tape,mm,ladder,mobile};
 }
 function rrect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
-function selName(sel){if(!sel)return'';if(sel.kind==='star')return starName(sel.ref)||('HIP '+sHip[sel.ref]);if(sel.kind==='dso')return sel.ref.common[0]||(sel.ref.M?'M'+sel.ref.M:sel.ref.id);if(sel.kind==='planet')return sel.ref.name;if(sel.kind==='gal')return sel.ref.name;if(sel.kind==='con')return sel.ref.name;if(sel.kind==='sb')return sel.ref.name;if(sel.kind==='gaia'){const T=GAIA.tiles.get(sel.ref.f);return T?'Gaia DR3 '+T.ids[sel.ref.k]:'Gaia star'}return''}
+function selName(sel){if(!sel)return'';if(sel.kind==='star')return starName(sel.ref)||('HIP '+sHip[sel.ref]);if(sel.kind==='dso')return sel.ref.common[0]||(sel.ref.M?'M'+sel.ref.M:sel.ref.id);if(sel.kind==='planet')return sel.ref.name;if(sel.kind==='gal')return sel.ref.name;if(sel.kind==='con')return sel.ref.name;if(sel.kind==='sb')return sel.ref.name;if(sel.kind==='gaia'){const T=GAIA.tiles.get(sel.ref.f);return T?gaiaRel()+' '+T.ids[sel.ref.k]:'Gaia star'}return''}
 function viewAzAlt(){return{az:((S.az%360)+360)%360,alt:S.alt}}
 function drawHorizonScale(){
   const step=S.fov<12?1:S.fov<45?2:5;

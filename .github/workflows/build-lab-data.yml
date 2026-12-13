@@ -1,10 +1,12 @@
 name: Build astrophysics lab data
 
-# Run by hand (Actions tab -> Build astrophysics lab data -> Run workflow).
+# Monthly it refreshes the light curves (TESS keeps observing new sectors); run it by hand for everything.
 # Downloads: Gaia DR3 stars within 100 pc (HR diagram), Kepler/TESS light curves from NASA MAST,
 # and SDSS spectra. Edit tools/lab_targets.json to choose light-curve and spectrum targets.
 
 on:
+  schedule:
+    - cron: "13 5 3 * *"      # 3rd of every month, 05:13 UTC: light curves only
   workflow_dispatch:
     inputs:
       steps:
@@ -36,7 +38,7 @@ jobs:
         run: pip install "astroquery>=0.4.7" lightkurve numpy astropy
       - name: Build lab data
         env:
-          STEPS: ${{ github.event.inputs.steps }}
+          STEPS: ${{ github.event.inputs.steps || 'lc' }}
         run: python tools/build_lab_data.py
       - name: Commit and push (retries if another workflow pushed meanwhile)
         id: push

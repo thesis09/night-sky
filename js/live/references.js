@@ -12,7 +12,7 @@ function liveQuery(sel){
   if(sel.kind==='gal')return{nasa:sel.ref.name+' Jupiter moon',tokens:[sel.ref.name.toLowerCase()],wiki:[sel.ref.name+' (moon)']};
   if(sel.kind==='con')return{nasa:'',tokens:[],wiki:[sel.ref.name+' (constellation)']};
   if(sel.kind==='sb'){const n=sel.ref.name;const bare=n.replace(/^\d+\s+/,'');return{nasa:bare,tokens:[bare.toLowerCase()],wiki:[bare+' (dwarf planet)',n.replace(/^(\d+)\s+/,'$1 '),bare]}}
-  if(sel.kind==='gaia'){const T=GAIA.tiles.get(sel.ref.f);return{nasa:'',tokens:[],wiki:[],simbad:T?'Gaia DR3 '+T.ids[sel.ref.k]:null}}
+  if(sel.kind==='gaia'){const T=GAIA.tiles.get(sel.ref.f);return{nasa:'',tokens:[],wiki:[],simbad:T?gaiaRel()+' '+T.ids[sel.ref.k]:null}}
   return{};
 }
 async function nasaSearch(q,tokens){

@@ -16,6 +16,7 @@ function updateAstro(force){
   const key=tsec+'|'+S.obs.lat+'|'+S.obs.lon;
   if(!force&&key===astroKey)return;
   astroKey=key;
+  const yr=yearOf(S.simMs);if(Math.abs(yr-starEpoch)>0.05&&setStarEpoch(yr)&&typeof glUploadStarPositions==='function')glUploadStarPositions();
   const t=A.MakeTime(new Date(S.simMs)); astroT=t;
   setRot(M,A.Rotation_EQJ_HOR(t,obsA).rot);
   setRot(MD,A.Rotation_EQD_HOR(t,obsA).rot);

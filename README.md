@@ -69,3 +69,18 @@ Positions are computed in the browser with two-body orbits; checked against Astr
 `js/pro/space3d.js` loads three.js r147 from jsDelivr only when a 3D view is opened: a solar-system orrery
 (real positions from Astronomy Engine, true orbits, the Moon, asteroids and comets) and a 3D map of every
 catalogue star with a measured distance, in galactic coordinates. Earth texture: three.js examples (NASA Blue Marble).
+
+## What updates itself
+| Data | How | When |
+|---|---|---|
+| Satellites, exoplanets, comets, asteroids | Update sky data | every 6 hours |
+| Planet moon counts (`data/facts.json`, from JPL) | Update sky data | every 6 hours (committed only when a count changes) |
+| Main star catalogue (HYG) and deep-sky catalogue (OpenNGC) | Rebuild star catalogues (`tools/build_catalog.py`) | 1st of each month |
+| Gaia deep stars: newest release the ESA archive serves (DR4, else DR3) | Build Gaia star tiles | 2nd of each month; does nothing if already current |
+| Lab light curves (newest TESS sector) | Build astrophysics lab data | 3rd of each month |
+| Star positions | computed in the browser from proper motion (`data/stars_pm.bin`, Gaia tiles) | for whatever date you view |
+
+Every data workflow publishes through `deploy-pages.yml`, the single deployment path
+(Settings → Pages → Source must be "GitHub Actions").
+The catalogue rebuild never drops an object or blanks a value just because an upstream file left it empty,
+and HYG's capped proper-motion field (9999.99 mas/yr) is replaced by the Hipparcos value (Barnard's Star).

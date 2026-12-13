@@ -7,6 +7,23 @@ const sRA=new Float32Array(sbuf,0,N), sDE=new Float32Array(sbuf,4*N,N), sDistQ=n
       sMagQ=new Int16Array(sbuf,12*N,N), sCon=new Uint8Array(sbuf,14*N,N), sCI=new Int8Array(sbuf,15*N,N), sHip=new Uint32Array(sbuf,16*N,N);
 const sx=new Float32Array(N), sy=new Float32Array(N), sz=new Float32Array(N), sMag=new Float32Array(N);
 for(let i=0;i<N;i++){const c=Math.cos(sDE[i]);sx[i]=c*Math.cos(sRA[i]);sy[i]=c*Math.sin(sRA[i]);sz[i]=Math.sin(sDE[i]);sMag[i]=sMagQ[i]/100}
+/* Proper motion: stars.bin holds positions at the catalogue epoch; each star is moved along its own
+   direction of travel to the date being viewed (as a great-circle step, valid for thousands of years). */
+const STAR_EPOCH0=SD.epoch||2026.75;
+const pmBuf=window.SKYSTARS_PM&&window.SKYSTARS_PM.byteLength===8*N?window.SKYSTARS_PM:null;
+const sPmRA=pmBuf?new Float32Array(pmBuf,0,N):null, sPmDE=pmBuf?new Float32Array(pmBuf,4*N,N):null;
+const baseRA=sRA.slice(), baseDE=sDE.slice();
+let starEpoch=STAR_EPOCH0;
+function yearOf(ms){return 1970+ms/31557600000}
+function setStarEpoch(year){
+  if(!pmBuf)return false;const dt=year-STAR_EPOCH0,k=Math.PI/180/3.6e6*dt;
+  for(let i=0;i<N;i++){const ra=baseRA[i],de=baseDE[i],cr=Math.cos(ra),sr=Math.sin(ra),cd=Math.cos(de),sd=Math.sin(de);
+    const a=sPmRA[i]*k,b=sPmDE[i]*k; // radians moved east and north
+    let x=cd*cr-a*sr-b*sd*cr, y=cd*sr+a*cr-b*sd*sr, z=sd+b*cd;const l=Math.hypot(x,y,z);x/=l;y/=l;z/=l;
+    sx[i]=x;sy[i]=y;sz[i]=z;sRA[i]=(Math.atan2(y,x)+2*Math.PI)%(2*Math.PI);sDE[i]=Math.asin(z)}
+  starEpoch=year;return true;
+}
+setStarEpoch(yearOf(Date.now()));
 function starDistPc(i){const v=sDistQ[i];return v?Math.pow(10,v/65535*6-1):NaN}
 const named=new Map();
 for(const r of SD.named) named.set(r[0],{proper:r[1],bayer:r[2],flam:r[3],vr:r[4],vmax:r[5],vmin:r[6],hd:r[7],gl:r[8]});

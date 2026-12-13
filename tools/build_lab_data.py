@@ -30,10 +30,16 @@ def downsample(x, y, n):
 def build_hr(index):
     from astroquery.gaia import Gaia
     Gaia.ROW_LIMIT = -1
-    q = ("SELECT phot_g_mean_mag + 5*LOG10(parallax) - 10 AS mg, bp_rp FROM gaiadr3.gaia_source "
-         "WHERE parallax > 10 AND parallax_over_error > 10 AND bp_rp IS NOT NULL "
-         "AND phot_bp_mean_flux_over_error > 10 AND phot_rp_mean_flux_over_error > 10")
-    t = Gaia.launch_job_async(q).get_results()
+    t = None
+    for rel, table in (('DR4', 'gaiadr4.gaia_source'), ('DR3', 'gaiadr3.gaia_source')):   # newest release first
+        q = ("SELECT phot_g_mean_mag + 5*LOG10(parallax) - 10 AS mg, bp_rp FROM " + table + " "
+             "WHERE parallax > 10 AND parallax_over_error > 10 AND bp_rp IS NOT NULL "
+             "AND phot_bp_mean_flux_over_error > 10 AND phot_rp_mean_flux_over_error > 10")
+        try:
+            t = Gaia.launch_job_async(q).get_results(); break
+        except Exception as e:
+            log(f'Gaia {rel} not usable for the HR sample: {str(e)[:200]}')
+    if t is None: raise RuntimeError('no Gaia release could be queried')
     names = {c.lower(): c for c in t.colnames}
     mg = np.array(t[names['mg']], float); c = np.array(t[names['bp_rp']], float)
     m = np.isfinite(mg) & np.isfinite(c) & (mg > -6) & (mg < 20) & (c > -1) & (c < 6)
@@ -41,7 +47,7 @@ def build_hr(index):
     with open(os.path.join(OUT, 'hr.bin'), 'wb') as f:
         f.write(np.array([len(mg), 0], np.uint32).tobytes())
         f.write(np.round(c * 1000).astype(np.int16).tobytes()); f.write(np.round(mg * 1000).astype(np.int16).tobytes())
-    index['hr'] = {'file': 'hr.bin', 'n': int(len(mg)), 'source': 'Gaia DR3, stars within 100 pc with parallax better than 10%'}
+    index['hr'] = {'file': 'hr.bin', 'n': int(len(mg)), 'source': f'Gaia {rel}, stars within 100 pc with parallax better than 10%'}
     log(f'HR diagram: {len(mg):,} stars')
 
 # ---------------------------------------------------------------- light curves
@@ -54,14 +60,19 @@ def build_lightcurves(index):
             log('Light curve:', t['name'])
             sr = lk.search_lightcurve(t['query'], mission=t.get('mission', 'TESS'), author=t.get('author'))
             if len(sr) == 0: log('  nothing found'); continue
-            # prefer the shortest cadence available in the first result set
-            lc = sr[0].download(quality_bitmask='default')
+            # TESS keeps observing: use the newest sector. Kepler finished in 2013, so its first quarter is kept as before.
+            pick = 0
+            if t.get('mission', 'TESS') == 'TESS':
+                import re as _re
+                sectors = [int(m.group(1)) if (m := _re.search(r'Sector\s*(\d+)', str(x))) else -1 for x in sr.mission]
+                pick = max(range(len(sectors)), key=lambda k: sectors[k])
+            lc = sr[pick].download(quality_bitmask='default')
             if lc is None: log('  download failed'); continue
             lc = lc.remove_nans().normalize()
             time_ = np.asarray(lc.time.value, float); flux = np.asarray(lc.flux.value, float)
             m = np.isfinite(time_) & np.isfinite(flux); time_, flux = time_[m], flux[m]
             tx, fx = downsample(time_, flux, 6000)
-            label = str(sr[0].mission[0]) if hasattr(sr[0], 'mission') else t.get('mission', '')
+            label = str(sr[pick].mission[0]) if hasattr(sr[pick], 'mission') else t.get('mission', '')
             rec = {'id': t['id'], 'name': t['name'], 'kind': t['kind'], 'mission': t.get('mission'), 'product': label,
                    'period': t.get('period'), 'rstar': t.get('rstar'), 'time_unit': 'days (mission time system)',
                    'time': [round(float(v), 5) for v in tx], 'flux': [round(float(v), 6) for v in fx]}

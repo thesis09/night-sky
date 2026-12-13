@@ -1,5 +1,5 @@
 "use strict";
-/* ================= GAIA DR3 DEEP STARS =================
+/* ================= GAIA DEEP STARS (newest release the build found: DR4 or DR3) =================
    Millions of stars in sky tiles (built by the "Build Gaia star tiles" GitHub Action).
    Tiles load only when you zoom in far enough to see stars fainter than the main catalogue,
    and only for the part of the sky in view. Each tile is drawn with the same GPU star shader. */
@@ -10,7 +10,7 @@ async function gaiaLoadIndex(){
   if(GAIA.index||(GAIA.failedAt&&Date.now()-GAIA.failedAt<120000))return;GAIA.failedAt=Date.now();
   try{const j=await fetchJSON('data/gaia/index.json?v='+Date.now().toString(36).slice(0,-3),15000);
     GAIA.index=j;GAIA.failedAt=0;j.tiles.forEach(t=>{t.v=unit(t.ra,t.dec)});
-    GAIA.status=`${(j.count||0).toLocaleString('en-US')} stars to G ${j.glim} in ${j.tiles.length} tiles${/TEST/.test(j.source)?' (TEST DATA)':''}`;requestRender()}
+    GAIA.status=`${j.release?'Gaia '+j.release+': ':''}${(j.count||0).toLocaleString('en-US')} stars to G ${j.glim} in ${j.tiles.length} tiles${j.built?' (built '+j.built+')':''}${/TEST/.test(j.source)?' (TEST DATA)':''}`;requestRender()}
   catch(e){GAIA.status=HOSTED?'not built yet: run the “Build Gaia star tiles” action on GitHub':'available on your hosted copy after running the “Build Gaia star tiles” action'}
   refreshLayerStatus();
 }
@@ -18,23 +18,31 @@ async function gaiaLoadIndex(){
 function gaiaV(G,c){if(!isFinite(c))return G+0.05;const x=clamp(c,-0.5,4);return G-(-0.02704+0.01424*x-0.2156*x*x+0.01426*x*x*x)}
 function gaiaBV(c){return isFinite(c)?clamp(0.8*c-0.02,-0.4,2.0):0.6}
 function gaiaTeff(c){if(!isFinite(c))return null;const x=clamp(c,-0.1,3.0);const th=0.4929+0.5092*x-0.0353*x*x;return 5040/th}
+function gaiaRel(){return'Gaia '+((GAIA.index&&GAIA.index.release)||'DR3')}
+let gaiaTileEpoch=null;
+// Tiles: format 1 (positions already at a fixed date) or format 2 (reference-epoch positions + proper motion)
 function parseTile(buf){
-  const n=new Uint32Array(buf,0,1)[0];let o=8;
+  const hdr=new Uint32Array(buf,0,2),n=hdr[0],ver=hdr[1]>=2?2:1;let o=8;
   const ids=new BigUint64Array(buf,o,n);o+=8*n;const ra=new Float32Array(buf,o,n);o+=4*n;const de=new Float32Array(buf,o,n);o+=4*n;
-  const plx=new Float32Array(buf,o,n);o+=4*n;const g=new Int16Array(buf,o,n);o+=2*n;const bp=new Int16Array(buf.slice(o,o+2*n));
-  // keep only stars fainter than the cut (brighter ones are already in the main catalogue)
-  const keep=[];for(let i=0;i<n;i++){const G=g[i]/1000,c=bp[i]===-32768?NaN:bp[i]/1000;const V=gaiaV(G,c);if(V>GAIA.cut)keep.push(i)}
-  // sort kept stars by V so "draw the first k" means "draw everything brighter than the limit"
-  const V=new Float32Array(keep.length),idx=new Uint32Array(keep.length);
-  const tmp=keep.map(i=>[gaiaV(g[i]/1000,bp[i]===-32768?NaN:bp[i]/1000),i]).sort((a,b)=>a[0]-b[0]);
-  const m=tmp.length;const pos=new Float32Array(m*3),mag=new Float32Array(m),col=new Uint8Array(m*3);
+  const plx=new Float32Array(buf,o,n);o+=4*n;
+  let pmra=null,pmde=null;if(ver===2){pmra=new Float32Array(buf,o,n);o+=4*n;pmde=new Float32Array(buf,o,n);o+=4*n}
+  const g=new Int16Array(buf,o,n);o+=2*n;const bp=new Int16Array(buf.slice(o,o+2*n));
+  const refEp=(GAIA.index&&GAIA.index.epoch)||2016,dt=yearOf(S.simMs)-refEp,k=Math.PI/180/3.6e6*dt;
+  const keep=[];for(let i=0;i<n;i++){const c=bp[i]===-32768?NaN:bp[i]/1000;const V=gaiaV(g[i]/1000,c);if(V>GAIA.cut)keep.push([V,i])}
+  keep.sort((a,b)=>a[0]-b[0]);
+  const m=keep.length;const pos=new Float32Array(m*3),mag=new Float32Array(m),col=new Uint8Array(m*3);
   const T={n:m,ids:new BigUint64Array(m),ra:new Float32Array(m),de:new Float32Array(m),plx:new Float32Array(m),G:new Float32Array(m),bprp:new Float32Array(m),V:mag};
-  for(let k=0;k<m;k++){const i=tmp[k][1];const c=bp[i]===-32768?NaN:bp[i]/1000;const r=ra[i],d=de[i],cd=Math.cos(d);
-    pos[3*k]=cd*Math.cos(r);pos[3*k+1]=cd*Math.sin(r);pos[3*k+2]=Math.sin(d);mag[k]=tmp[k][0];
-    const bv=gaiaBV(c);const b=bucketCol[Math.round(clamp((bv+0.4)/2.4,0,1)*(NB-1))];col[3*k]=b[0];col[3*k+1]=b[1];col[3*k+2]=b[2];
-    T.ids[k]=ids[i];T.ra[k]=r;T.de[k]=d;T.plx[k]=plx[i];T.G[k]=g[i]/1000;T.bprp[k]=c}
-  T.pos=pos;T.col=col;return T;
+  for(let q=0;q<m;q++){const i=keep[q][1];const c=bp[i]===-32768?NaN:bp[i]/1000;
+    let r=ra[i],d=de[i];
+    if(pmra){const cr=Math.cos(r),sr=Math.sin(r),cd=Math.cos(d),sd=Math.sin(d),a=pmra[i]*k,b=pmde[i]*k;
+      let x=cd*cr-a*sr-b*sd*cr,y=cd*sr+a*cr-b*sd*sr,z=sd+b*cd;const l=Math.hypot(x,y,z);r=Math.atan2(y/l,x/l);d=Math.asin(z/l)}
+    const cd=Math.cos(d);pos[3*q]=cd*Math.cos(r);pos[3*q+1]=cd*Math.sin(r);pos[3*q+2]=Math.sin(d);mag[q]=keep[q][0];
+    const bv=gaiaBV(c);const b=bucketCol[Math.round(clamp((bv+0.4)/2.4,0,1)*(NB-1))];col[3*q]=b[0];col[3*q+1]=b[1];col[3*q+2]=b[2];
+    T.ids[q]=ids[i];T.ra[q]=r;T.de[q]=d;T.plx[q]=plx[i];T.G[q]=g[i]/1000;T.bprp[q]=c}
+  T.pos=pos;T.col=col;gaiaTileEpoch=gaiaTileEpoch??yearOf(S.simMs);return T;
 }
+// when the viewed date moves by more than a year, reload tiles so their stars are placed for the new date
+function gaiaEpochChanged(){if(gaiaTileEpoch==null||Math.abs(yearOf(S.simMs)-gaiaTileEpoch)<1)return;for(const f of [...GAIA.tiles.keys()])gaiaFree(f);GAIA.lru=[];gaiaTileEpoch=null;requestRender()}
 function gaiaUpload(T){const gl=GL.gl;T.bPos=glBuf(gl,T.pos);T.bMag=glBuf(gl,T.V);T.bCol=glBuf(gl,T.col);T.pos=null;T.col=null}
 function gaiaFree(f){const T=GAIA.tiles.get(f);if(!T)return;const gl=GL.gl;try{gl.deleteBuffer(T.bPos);gl.deleteBuffer(T.bMag);gl.deleteBuffer(T.bCol)}catch(e){}GAIA.tiles.delete(f)}
 function gaiaPump(){
@@ -81,5 +89,5 @@ function gaiaInfo(ref){
       phys=MG>10&&c<0.8?'Faint but blue-white: possibly a white dwarf.':MG<1&&c>1?'Bright and red: a giant star.':MG>5&&c>1.5?'Faint and red: likely a red dwarf, the most common kind of star in the galaxy.':'Its brightness and colour match a main-sequence star.'}}
   else facts+=`<dt>Parallax</dt><dd>${isFinite(p)?p.toFixed(3)+' mas (too small for a reliable distance)':'not measured'}</dd>`;
   facts+='</dl>';
-  return{title:'Gaia DR3 star',kind:'Star from the Gaia catalogue',aliases:'Gaia DR3 '+id,v,mag:V,isPoint:true,photo:'',facts,desc:phys,src:`ESA Gaia Data Release 3 (${escapeHtml(GAIA.index.source||'')}); position moved to ${GAIA.index.epoch} with proper motion. Temperature and luminosity are rough estimates from colour and parallax.`,simbadId:'Gaia DR3 '+id};
+  return{title:gaiaRel()+' star',kind:'Star from the Gaia catalogue',aliases:gaiaRel()+' '+id,v,mag:V,isPoint:true,photo:'',facts,desc:phys,src:`ESA ${escapeHtml(GAIA.index.source||gaiaRel())}; position moved from the catalogue epoch J${GAIA.index.epoch} to the date you are viewing with its proper motion. Temperature and luminosity are rough estimates from colour and parallax.`,simbadId:gaiaRel()+' '+id};
 }

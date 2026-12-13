@@ -211,6 +211,11 @@ function glFrame(lim,showLim,dark){
   if(gOn)GL.stats.stars+=gaiaDraw(P,showLim);
   unbindAll(P);
 }
+function glUploadStarPositions(){ // after proper motion moves the stars to a new date
+  if(!GL.ok)return;const pos=new Float32Array(N*3);for(let i=0;i<N;i++){pos[3*i]=sx[i];pos[3*i+1]=sy[i];pos[3*i+2]=sz[i]}
+  const gl=GL.gl;gl.bindBuffer(gl.ARRAY_BUFFER,GL.bPos);gl.bufferData(gl.ARRAY_BUFFER,pos,gl.STATIC_DRAW);requestRender();
+  if(typeof gaiaEpochChanged==='function')gaiaEpochChanged();
+}
 function starCountBrighter(m){let lo=0,hi=N;while(lo<hi){const mid=(lo+hi)>>1;if(sMag[mid]<=m)lo=mid+1;else hi=mid}return lo}
 // CPU work that the GPU can't do: labels for bright named stars (a few hundred at most)
 function starLabelsCPU(showLim){

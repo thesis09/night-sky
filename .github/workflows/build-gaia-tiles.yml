@@ -1,15 +1,22 @@
 name: Build Gaia star tiles
 
-# Run once by hand (Actions tab -> Build Gaia star tiles -> Run workflow).
-# Gaia DR3 does not change, so there is no schedule. Takes roughly 15-40 minutes.
+# Monthly (and by hand): uses the newest Gaia release the ESA archive can query (DR4, else DR3).
+# If the tiles are already from that release, it finishes in a minute without changing anything.
+# A real rebuild takes roughly 15-40 minutes.
 
 on:
+  schedule:
+    - cron: "41 4 2 * *"      # 2nd of every month, 04:41 UTC
   workflow_dispatch:
     inputs:
       glim:
         description: "Faintest Gaia G magnitude to include (11 = ~1 million stars, 12 = ~3 million, 12.5 = ~5 million)"
         required: true
         default: "12.0"
+      force:
+        description: "Rebuild even if the tiles are already from the newest release"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}
@@ -35,9 +42,9 @@ jobs:
         run: pip install "astroquery>=0.4.7" numpy
       - name: Download Gaia DR3 and build tiles
         env:
-          GLIM: ${{ github.event.inputs.glim }}
+          GLIM: ${{ github.event.inputs.glim || '12.0' }}
+          FORCE: ${{ github.event.inputs.force || 'false' }}
         run: |
-          rm -rf data/gaia
           python tools/build_gaia_tiles.py
           du -sh data/gaia
       - name: Commit and push (retries if another workflow pushed meanwhile)
@@ -47,7 +54,7 @@ jobs:
           git config user.email "sky-data-bot@users.noreply.github.com"
           git add data/gaia
           if git diff --cached --quiet; then echo "No changes"; exit 0; fi
-          git commit -m "Build Gaia DR3 star tiles (G < ${{ github.event.inputs.glim }})"
+          git commit -m "Build Gaia star tiles (newest release)"
           for i in 1 2 3 4 5; do
             if git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
             echo "Push attempt $i failed; retrying in 20 s"; sleep 20

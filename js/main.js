@@ -12,6 +12,7 @@ async function start(){
   $('loading').style.display='none';
   appReady=true;requestRender();
   refreshLayerStatus();if(S.layers.sats)loadSats();if(S.layers.exo)loadExo();if(S.layers.starlink)loadStarlink();
+  fetch('data/facts.json?t='+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null).then(j=>{if(j)window.SKYFACTS=j}).catch(()=>{}); // live planet facts (moon counts)
   setPro(proWanted());
   if(GL.ok)gaiaLoadIndex();
   window.__sky={PRO,EQ,setPro,openTab,openPalette,GL,frames:()=>framesDrawn,objAltAz,selVec,testCam:()=>{S.camera=true;PROJ='gnomo';S.fov=34;requestRender()},startSensor,sensor,alignOn,calib:()=>calib,S,bodies,render,showInfo,flyTo,DSO,named,setTime,setObs,starName};

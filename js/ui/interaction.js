@@ -54,7 +54,7 @@ function hoverAt(x,y){
   else if(hit.kind==='planet'){name=hit.ref.name;const b=bodies[hit.ref.key];sub=(hit.ref.key==='Sun'?'Star':'mag '+b.mag.toFixed(1))+' · '+(hit.ref.key==='Moon'?Math.round(b.dist*149597870.7).toLocaleString('en-US')+' km':b.dist.toFixed(2)+' AU')}
   else if(hit.kind==='gal'){name=hit.ref.name;sub='Moon of Jupiter'}
   else if(hit.kind==='sb'){const o=hit.ref;name=o.name;sub=(o.type==='comet'?'Comet':'Asteroid')+(o.st?` · mag ${o.st.mag.toFixed(1)} · ${o.st.D.toFixed(2)} AU`:'')}
-  else if(hit.kind==='gaia'){const T=GAIA.tiles.get(hit.ref.f);name='Gaia DR3 '+T.ids[hit.ref.k];const p=T.plx[hit.ref.k];sub=`Star · G ${T.G[hit.ref.k].toFixed(2)}${p>0.5?' · '+fmtLy(3261.56/p):''}`}
+  else if(hit.kind==='gaia'){const T=GAIA.tiles.get(hit.ref.f);name=gaiaRel()+' '+T.ids[hit.ref.k];const p=T.plx[hit.ref.k];sub=`Star · G ${T.G[hit.ref.k].toFixed(2)}${p>0.5?' · '+fmtLy(3261.56/p):''}`}
   else if(hit.kind==='sat'){name=hit.ref.name;sub='Satellite · '+(hit.ref.lit?'in sunlight':'in Earth’s shadow')+(hit.ref.range?' · '+Math.round(hit.ref.range).toLocaleString('en-US')+' km away':'')}
   tip.innerHTML=`<b>${escapeHtml(name)}</b><br><span>${escapeHtml(sub)}</span><br><span>${compass(aa.az)} ${aa.az.toFixed(1)}°, alt ${aa.alt.toFixed(1)}° · click for details</span>`;
   tip.style.display='block';const tw=tip.offsetWidth,th=tip.offsetHeight;tip.style.left=clamp(x+16,4,W-tw-4)+'px';tip.style.top=clamp(y+14,4,H-th-4)+'px';

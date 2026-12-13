@@ -1,0 +1,64 @@
+name: Rebuild star catalogues
+
+# Monthly: rebuilds the main star catalogue (HYG database) and the deep-sky catalogue (OpenNGC)
+# from their latest upstream versions, so corrections made by their maintainers reach the site.
+# Objects and values the site already has are never dropped just because upstream left a field blank.
+
+on:
+  schedule:
+    - cron: "23 3 1 * *"      # 1st of every month, 03:23 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.push.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install tools
+        run: pip install numpy
+      - name: Download the latest HYG and OpenNGC
+        run: |
+          set -e
+          mkdir -p /tmp/src && cd /tmp/src
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/astronexus/HYG-Database hyg
+          git -C hyg sparse-checkout set hyg/CURRENT
+          HYG=$(ls hyg/hyg/CURRENT/hygdata_v*.csv* | sort -V | tail -1)
+          case "$HYG" in *.gz) gunzip -k "$HYG"; HYG="${HYG%.gz}";; esac
+          echo "HYG=/tmp/src/$HYG" >> "$GITHUB_ENV"
+          echo "HYG_VERSION=$(basename "$HYG" .csv | sed 's/hygdata_//')" >> "$GITHUB_ENV"
+          curl -sfL --retry 3 -o NGC.csv https://raw.githubusercontent.com/mattiaverga/OpenNGC/master/database_files/NGC.csv
+          curl -sfL --retry 3 -o addendum.csv https://raw.githubusercontent.com/mattiaverga/OpenNGC/master/database_files/addendum.csv
+      - name: Rebuild catalogues
+        run: python tools/build_catalog.py --hyg "$HYG" --ngc /tmp/src/NGC.csv --addendum /tmp/src/addendum.csv --hyg-version "$HYG_VERSION"
+      - name: Commit and push (retries if another workflow pushed meanwhile)
+        id: push
+        run: |
+          git config user.name "sky-data-bot"
+          git config user.email "sky-data-bot@users.noreply.github.com"
+          git add data/catalog.json data/stars.bin data/stars_pm.bin
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Rebuild star and deep-sky catalogues from upstream"
+          for i in 1 2 3 4 5; do
+            if git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            echo "Push attempt $i failed; retrying in 20 s"; sleep 20
+          done
+          echo "Could not push after 5 attempts"; exit 1
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    uses: ./.github/workflows/deploy-pages.yml

@@ -1,7 +1,7 @@
 name: Update sky data
 
 # Downloads fresh satellite orbits (CelesTrak), the confirmed-exoplanet list (NASA Exoplanet Archive),
-# comet orbits (Minor Planet Center) and bright-asteroid orbits (JPL) into the data/ folder every 6 hours, so the chart
+# comet orbits (Minor Planet Center), bright-asteroid orbits (JPL) and planet moon counts (JPL) into the data/ folder every 6 hours, so the chart
 # can load them from your own site.
 
 on:
@@ -40,6 +40,9 @@ jobs:
           # CelesTrak replies with a short text note instead of data if asked too often; keep the old file then
           for f in stations visual starlink; do grep -q "^1 " "data/$f.tle" 2>/dev/null || git checkout -- "data/$f.tle" 2>/dev/null || true; done
           ls -la data
+
+      - name: Refresh planet facts (moon counts from JPL)
+        run: python3 tools/update_facts.py
 
       - name: Commit and push (retries if another workflow pushed meanwhile)
         id: push
